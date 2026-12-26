@@ -330,7 +330,7 @@ export class WordBreaker {
       this.canvas.focus({preventScroll:true})
       this.handleAction()
     }
-    btn('play').disabled = false
+    btn('play').disabled = btn('settings').disabled = btn('library').disabled = false
     btn('play').onclick = play
     btn('settings').onclick = () => this.showMenu()
     btn('close').onclick = () => menu.close()

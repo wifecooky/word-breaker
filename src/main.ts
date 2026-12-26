@@ -1,9 +1,7 @@
 import './styles.css'
 import { WordBreaker } from './game'
 
-async function main() {
-  await document.fonts.ready
-
+function main() {
   const app = document.getElementById('app')!
   const canvas = document.createElement('canvas')
   app.appendChild(canvas)

@@ -194,10 +194,6 @@ function lerpColor(a: string, b: string, t: number): string {
   return `#${((r << 16) | (g << 8) | bl).toString(16).padStart(6, '0')}`
 }
 
-function hitTest(mx: number, my: number, r: { x: number; y: number; w: number; h: number }): boolean {
-  return mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h
-}
-
 // ── 游戏主类 ──────────────────────────────────────
 export class WordBreaker {
   private canvas: HTMLCanvasElement
@@ -235,7 +231,6 @@ export class WordBreaker {
   // 复习界面点击区域
   private reviewWordRects: { x: number; y: number; w: number; h: number; word: WordEntry }[] = []
   // 标题画面关卡按钮区域
-  private levelBtnRects: { x: number; y: number; w: number; h: number; level: number }[] = []
 
   // 单词学习
   private targetWord: WordEntry | null = null
@@ -284,20 +279,143 @@ export class WordBreaker {
 
   // 难度
   private difficulty: 'easy' | 'normal' | 'hard' = 'normal'
-  private difficultyBtnRects: { x: number; y: number; w: number; h: number; diff: 'easy' | 'normal' | 'hard' }[] = []
-
-  // 设置面板
-  private settingsOpen = false
   private selectedLevel = 0
-  private startBtnRect = { x: 0, y: 0, w: 0, h: 0 }
-  private settingsBtnRect = { x: 0, y: 0, w: 0, h: 0 }
-  private closeBtnRect = { x: 0, y: 0, w: 0, h: 0 }
-  private settingsStartBtnRect = { x: 0, y: 0, w: 0, h: 0 }
+  private screenKey = ''
+  private readonly root = document.getElementById('app')!
+  private readonly names = ['基础名词', '动词', '形容词', '进阶', '高级']
+
+  private showMenu(library = false): void {
+    document.getElementById('configuration')!.hidden = library
+    document.getElementById('vocab')!.hidden = !library
+    document.getElementById('menuTitle')!.textContent = library ? '单词库' : '游戏设置'
+    const menu = document.querySelector<HTMLDialogElement>('#menu')!
+    if (!menu.open) menu.showModal()
+    menu.scrollTop = 0
+  }
+
+  private wordKey(word: WordEntry, preview: boolean): HTMLButtonElement {
+    const b = document.createElement('button')
+    b.textContent = word.en
+    if (!preview) {
+      const note = document.createElement('small')
+      note.textContent = word.zh + (this.progress.wordsLearned.includes(word.en) ? ' ✓' : '')
+      b.append(note)
+    }
+    b.onclick = () => {
+      sfx.speakWord(word.en)
+      if (preview) document.getElementById('definition')!.textContent = word.en + ' · ' + word.zh
+    }
+    return b
+  }
+
+  private lobby(): void {
+    const id = (key: string) => document.getElementById(key)!
+    id('best').textContent = String(this.progress.highScore)
+    id('known').textContent = String(this.progress.wordsLearned.length)
+    id('streak').textContent = String(this.progress.bestCombo)
+    id('previewTitle').textContent = '0' + (this.selectedLevel + 1) + ' / ' + this.names[this.selectedLevel]
+    const speed = { easy: '简单', normal: '普通', hard: '困难' }[this.difficulty]
+    id('status').textContent = speed + '难度 · 第 ' + (this.selectedLevel + 1) + ' 关 · ' + this.names[this.selectedLevel]
+    id('demoWords').replaceChildren(...LEVELS[this.selectedLevel].slice(0, 9).map(w => this.wordKey(w, true)))
+    id('definition').textContent = ''
+    this.root.querySelectorAll<HTMLButtonElement>('[data-diff]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.diff === this.difficulty)))
+    this.root.querySelectorAll<HTMLButtonElement>('[data-level]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.level! === this.selectedLevel)))
+  }
+
+  private initControls(): void {
+    const btn = (id: string) => document.getElementById(id) as HTMLButtonElement
+    const menu = document.querySelector<HTMLDialogElement>('#menu')!
+    const play = () => {
+      menu.close()
+      this.canvas.focus({preventScroll:true})
+      this.handleAction()
+    }
+    btn('play').disabled = false
+    btn('play').onclick = play
+    btn('settings').onclick = () => this.showMenu()
+    btn('close').onclick = () => menu.close()
+    btn('configuredPlay').onclick = play
+    const openLibrary = (roundOnly: boolean) => {
+      const list = document.getElementById('vocabList')!
+      list.replaceChildren()
+      const learned = new Set(this.learnedWords.map(word => word.en))
+      LEVELS.forEach((level, i) => {
+        const words = roundOnly ? level.filter(w => learned.has(w.en)) : level
+        if (words.length === 0) return
+        const h = document.createElement('h3')
+        h.textContent = '0' + (i + 1) + '　' + this.names[i]
+        const box = document.createElement('div')
+        words.forEach(w => box.append(this.wordKey(w, false)))
+        list.append(h, box)
+      })
+      this.showMenu(true)
+      if (roundOnly) document.getElementById('menuTitle')!.textContent = '本局单词 · ' + learned.size
+    }
+    btn('library').onclick = () => openLibrary(false)
+    btn('roundWords').onclick = () => openLibrary(true)
+    this.names.forEach((name, i) => {
+      const b = document.createElement('button')
+      b.dataset.level = String(i)
+      b.textContent = name
+      b.onclick = () => { this.selectedLevel = i; this.lobby() }
+      btn('level').append(b)
+    })
+    this.root.querySelectorAll<HTMLButtonElement>('[data-diff]').forEach(b => {
+      b.onclick = () => {
+        this.difficulty = b.dataset.diff as 'easy' | 'normal' | 'hard'
+        this.lobby()
+      }
+    })
+    btn('mute').onclick = () => { sfx.toggleMute() }
+    btn('full').hidden = !document.fullscreenEnabled
+    btn('full').onclick = () => this.toggleFullscreen()
+    btn('pause').onclick = () => { if (this.mode === 'playing') this.paused = !this.paused }
+    btn('action').onclick = () => {
+      if (this.paused) this.paused = false
+      else this.handleAction()
+    }
+    const pad = this.root.querySelector<HTMLElement>('.touch-pad')!
+    const steer = (e: PointerEvent) => {
+      if (!pad.hasPointerCapture(e.pointerId)) return
+      const r = pad.getBoundingClientRect()
+      this.pointerX = (e.clientX - r.left) / r.width * this.view.width
+      this.isTouchInput = this.pointerActive = true
+    }
+    pad.onpointerdown = e => { pad.setPointerCapture(e.pointerId); steer(e) }
+    pad.onpointermove = steer
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this.mode === 'playing') this.paused = true
+    })
+    this.lobby()
+  }
+
+  private updateControls(): void {
+    const key = [this.mode, this.paused, this.ballLaunched, sfx.isMuted()].join('/')
+    if (key === this.screenKey) return
+    this.screenKey = key
+    this.root.dataset.mode = this.mode
+    const playing = this.mode === 'playing'
+    const bar = this.root.querySelector<HTMLElement>('.play-bar')!
+    bar.hidden = this.mode === 'title'
+    this.root.querySelector<HTMLElement>('.touch-pad')!.hidden = !playing
+    const action = this.root.querySelector<HTMLButtonElement>('#action')!
+    action.textContent = this.paused ? '继续' : playing ? (this.ballLaunched ? '已发球' : '发球') : this.mode === 'review' ? '继续' : this.mode === 'intro' || this.mode === 'clearing' ? '准备中' : '回到首页'
+    action.disabled = (!this.paused && playing && this.ballLaunched) || this.mode === 'intro' || this.mode === 'clearing'
+    const pause = this.root.querySelector<HTMLButtonElement>('#pause')!
+    pause.textContent = this.paused ? '继续' : '暂停'
+    pause.hidden = !playing
+    const finished = this.mode === 'gameover' || this.mode === 'win' || this.mode === 'review'
+    document.getElementById('roundWords')!.hidden = !finished || this.learnedWords.length === 0
+    document.getElementById('mute')!.textContent = sfx.isMuted() ? '已静音' : '声音开'
+  }
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas
     this.ctx = canvas.getContext('2d')!
     this.renderer = new PretextRenderer()
+    canvas.tabIndex = -1
+    canvas.setAttribute('aria-label', '单词打砖块，拖动或用方向键控制挡板')
+    this.initControls()
 
     this.resize()
     this.bindEvents()
@@ -342,58 +460,23 @@ export class WordBreaker {
         }
       }
 
-      // 标题画面按钮
-      if (this.mode === 'title') {
-        if (this.settingsOpen) {
-          // 设置面板内按钮
-          for (const btn of this.difficultyBtnRects) {
-            if (hitTest(mx, my, btn)) { sfx.click(); this.difficulty = btn.diff; return }
-          }
-          for (const btn of this.levelBtnRects) {
-            if (hitTest(mx, my, btn)) { sfx.click(); this.selectedLevel = btn.level; return }
-          }
-          if (hitTest(mx, my, this.settingsStartBtnRect)) {
-            sfx.click()
-            this.lives = this.difficulty === 'easy' ? 5 : this.difficulty === 'hard' ? 2 : 3
-            this.settingsOpen = false
-            this.startLevel(this.selectedLevel)
-            return
-          }
-          if (hitTest(mx, my, this.closeBtnRect)) { sfx.click(); this.settingsOpen = false; return }
-          // 面板外点击关闭
-          const pw = 720, ph = 480
-          const panelX = this.view.width / 2 - pw / 2, panelY = this.view.height / 2 - ph / 2
-          if (mx < panelX || mx > panelX + pw || my < panelY || my > panelY + ph) {
-            this.settingsOpen = false
-          }
-          return // 阻止穿透
-        }
-        // 主画面按钮
-        if (hitTest(mx, my, this.startBtnRect)) {
-          sfx.click()
-          this.lives = this.difficulty === 'easy' ? 5 : this.difficulty === 'hard' ? 2 : 3
-          this.startLevel(this.selectedLevel)
-          return
-        }
-        if (hitTest(mx, my, this.settingsBtnRect)) {
-          sfx.click()
-          this.settingsOpen = true
-          return
-        }
+      if (this.paused) { this.paused = false; return }
+      if (this.mode === 'playing' && e.pointerType === 'touch') {
+        this.pointerX = mx
+        this.isTouchInput = this.pointerActive = true
+        this.canvas.setPointerCapture(e.pointerId)
       }
-
       this.handleAction()
     })
 
     window.addEventListener('keydown', (e) => {
+
+      if (document.querySelector('dialog[open]') || e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.target instanceof HTMLButtonElement && (e.key === ' ' || e.key === 'Enter')) return
+      if (e.repeat && !e.key.startsWith('Arrow')) return
       this.keys.add(e.key)
-      // 设置面板快捷键
-      if (this.mode === 'title' && this.settingsOpen) {
-        if (e.key === 'Escape' || e.key === 's' || e.key === 'S') { this.settingsOpen = false; return }
-        if (e.key === ' ' || e.key === 'Enter') { this.settingsOpen = false; return }
-        return
-      }
       if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault()
         if (this.paused) { this.paused = false; return }
         this.handleAction()
       }
@@ -404,12 +487,13 @@ export class WordBreaker {
         if (this.mode === 'playing') this.paused = !this.paused
       }
       if (e.key === 's' || e.key === 'S') {
-        if (this.mode === 'title') this.settingsOpen = !this.settingsOpen
+        if (this.mode === 'title') this.showMenu()
       }
       if (e.key === 'm' || e.key === 'M') sfx.toggleMute()
       if (e.key === 'f' || e.key === 'F') this.toggleFullscreen()
     })
 
+    window.addEventListener('blur', () => this.keys.clear())
     window.addEventListener('keyup', (e) => this.keys.delete(e.key))
     window.addEventListener('resize', () => this.resize())
     document.addEventListener('fullscreenchange', () => this.resize())
@@ -419,14 +503,14 @@ export class WordBreaker {
     if (document.fullscreenElement) {
       document.exitFullscreen()
     } else {
-      this.canvas.parentElement?.requestFullscreen()
+      this.root.requestFullscreen?.().catch(() => {})
     }
   }
 
   private handleAction(): void {
     sfx.click()
     if (this.mode === 'title') {
-      if (this.settingsOpen) return
+      this.pointerActive = false
       this.lives = this.difficulty === 'easy' ? 5 : this.difficulty === 'hard' ? 2 : 3
       this.startLevel(this.selectedLevel)
     } else if (this.mode === 'playing' && !this.ballLaunched) {
@@ -446,11 +530,26 @@ export class WordBreaker {
       this.level = 0
       this.learnedWords = []
       this.maxCombo = 0
+      this.lobby()
     }
   }
 
   // ── 关卡管理 ────────────────────────────────────
   private startLevel(levelIndex: number): void {
+    // Size the playing field between levels so rotating cannot move a live ball through a brick.
+    const tall = matchMedia('(orientation: portrait)').matches
+    this.view.width = tall ? 720 : 1200
+    this.view.height = tall ? 980 : 800
+    PLAY_AREA.width = this.view.width - 60
+    PLAY_AREA.height = this.view.height - 130
+    this.paddle.y = PLAY_AREA.y + PLAY_AREA.height - 30
+    this.paddle.width = 100
+    this.root.dataset.tall = String(tall)
+    this.root.dataset.mode = 'intro'
+    this.root.querySelector<HTMLElement>('.play-bar')!.hidden = false
+    this.resize()
+    this.canvas.focus({preventScroll:true})
+
     this.level = levelIndex
     this.combo = 0
     this.correctHits = 0
@@ -494,9 +593,9 @@ export class WordBreaker {
     for (let i = 0; i < words.length; i++) {
       const word = words[i]!
       const block = this.renderer.getBlock(word.en, FONTS.brick, 24)
-      const brickW = block.width + 36
+      const brickW = this.view.width < 900 ? 192 : block.width + 36
 
-      if (rowX + brickW > PLAY_AREA.x + maxWidth) {
+      if (rowX + brickW > PLAY_AREA.x + maxWidth + (this.view.width < 900 ? 30 : 0)) {
         rowX = PLAY_AREA.x + 30
         rowY += BRICK_HEIGHT + BRICK_PADDING
       }
@@ -543,7 +642,9 @@ export class WordBreaker {
     this.promptFlash = 1
     this.targetTimer = 0
     // 延迟朗读新目标词，避免和被击碎词的发音重叠
-    setTimeout(() => sfx.speakWord(pick.word.en), 1200)
+    setTimeout(() => {
+      if (!this.paused && this.mode === 'playing' && this.targetWord === pick.word) sfx.speakWord(pick.word.en)
+    }, 1200)
   }
 
   private resetBallAndPaddle(): void {
@@ -570,11 +671,12 @@ export class WordBreaker {
     const dt = Math.min((now - this.lastTime) / 1000, 0.05)
     this.lastTime = now
 
-    if (!this.paused) {
+    if (!this.paused && this.mode !== 'title') {
       this.gameTime += dt
       this.update(dt)
     }
-    this.draw()
+    this.updateControls()
+    if (this.mode !== 'title') this.draw()
 
     requestAnimationFrame(this.tick)
   }
@@ -1253,9 +1355,7 @@ export class WordBreaker {
     // 罫線边框
     this.drawBoxBorder()
 
-    if (this.mode === 'title') {
-      this.drawTitleScreen()
-    } else if (this.mode === 'intro') {
+    if (this.mode === 'intro') {
       this.drawIntroSequence()
     } else if (this.mode === 'playing') {
       this.drawHUD()
@@ -1283,18 +1383,7 @@ export class WordBreaker {
     // 暂停遮罩
     if (this.paused) this.drawPauseOverlay()
 
-    // 竖屏提示
-    this.drawPortraitHint()
-
-    // 光标：游戏中隐藏，菜单悬浮按钮时手型，其余默认
-    if (this.mode === 'playing') {
-      this.canvas.style.cursor = 'none'
-    } else if (this.mode === 'title' || this.mode === 'review') {
-      const hovering = this.isHoveringButton()
-      this.canvas.style.cursor = hovering ? 'pointer' : 'default'
-    } else {
-      this.canvas.style.cursor = 'default'
-    }
+    this.canvas.style.cursor = this.mode === 'playing' && !this.paused ? 'none' : 'pointer'
 
     ctx.restore()
   }
@@ -1330,58 +1419,6 @@ export class WordBreaker {
     ctx.restore()
   }
 
-  // 鼠标是否悬浮在可点击按钮上
-  private isHoveringButton(): boolean {
-    const mx = this.pointerX
-    const my = this.pointerY
-    if (this.settingsOpen) {
-      const panelRects = [
-        ...this.difficultyBtnRects, ...this.levelBtnRects,
-        this.closeBtnRect, this.settingsStartBtnRect,
-      ]
-      return panelRects.some(r => hitTest(mx, my, r))
-    }
-    const allRects = [
-      this.startBtnRect, this.settingsBtnRect,
-      ...this.reviewWordRects.map(r => ({ x: r.x, y: r.y, w: r.w, h: r.h })),
-    ]
-    return allRects.some(r => hitTest(mx, my, r))
-  }
-
-  // ── 竖屏横置提示 ─────────────────────────────────
-  private drawPortraitHint(): void {
-    const rect = this.canvas.getBoundingClientRect()
-    // 仅在窄屏竖屏时显示（宽度 < 高度 且 CSS 宽 < 600）
-    if (rect.width >= rect.height || rect.width >= 600) return
-
-    const ctx = this.ctx
-    const cx = this.view.width / 2
-    const cy = this.view.height / 2
-
-    ctx.save()
-    ctx.fillStyle = 'rgba(4, 7, 13, 0.85)'
-    ctx.fillRect(0, 0, this.view.width, this.view.height)
-
-    // 旋转图标 ↻
-    ctx.font = `80px ${FM}`
-    ctx.fillStyle = COLORS.title
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText('↻', cx, cy - 40)
-
-    // 提示文字
-    ctx.font = `700 26px ${FC}`
-    ctx.fillStyle = COLORS.panel
-    ctx.fillText('横屏体验更佳', cx, cy + 40)
-
-    ctx.font = `400 18px ${FC}`
-    ctx.fillStyle = COLORS.hud
-    ctx.fillText('Rotate for best experience', cx, cy + 76)
-
-    ctx.restore()
-  }
-
-  // ── 罫線边框 ────────────────────────────────────
   private drawBoxBorder(): void {
     const ctx = this.ctx
     const { x, y, width, height } = PLAY_AREA
@@ -2154,452 +2191,6 @@ export class WordBreaker {
   }
 
   // ── 各场景画面 ──────────────────────────────────
-  private drawTitleScreen(): void {
-    const ctx = this.ctx
-    const cx = this.view.width / 2
-    const cy = this.view.height / 2
-
-    // 标题光晕
-    const glowAlpha = 0.08 + Math.sin(this.gameTime * 1.5) * 0.04
-    const gradient = ctx.createRadialGradient(cx, cy - 60, 30, cx, cy - 60, 300)
-    gradient.addColorStop(0, `rgba(75, 232, 160, ${glowAlpha})`)
-    gradient.addColorStop(1, 'rgba(75, 232, 160, 0)')
-    ctx.save()
-    ctx.fillStyle = gradient
-    ctx.fillRect(0, 0, this.view.width, this.view.height)
-    ctx.restore()
-
-    // WORD + BREAKER 居中计算
-    const wordBlock = this.renderer.getBlock('WORD', FONTS.title, 60)
-    const breakerBlock = this.renderer.getBlock('BREAKER', FONTS.title, 60)
-    const titleGap = 24
-    const totalTitleW = wordBlock.width + titleGap + breakerBlock.width
-    const wordFinalX = cx - totalTitleW / 2 + wordBlock.width / 2
-    const breakerFinalX = cx + totalTitleW / 2 - breakerBlock.width / 2
-
-    // WORD — 左进
-    const wordProgress = easeOutBack(clamp(this.gameTime / 0.6, 0, 1))
-    const wordX = lerp(-300, wordFinalX, wordProgress)
-    this.renderer.drawBlock(ctx, wordBlock, wordX, cy - 80, {
-      color: COLORS.title,
-      align: 'center',
-      alpha: wordProgress,
-      shadow: true,
-      shadowColor: COLORS.title,
-      shadowBlur: 24,
-    })
-
-    // BREAKER — 右进
-    const breakerProgress = easeOutBack(clamp((this.gameTime - 0.15) / 0.6, 0, 1))
-    const breakerX = lerp(VIEW.width + 300, breakerFinalX, breakerProgress)
-    this.renderer.drawBlock(ctx, breakerBlock, breakerX, cy - 80, {
-      color: COLORS.titleAlt,
-      align: 'center',
-      alpha: breakerProgress,
-      shadow: true,
-      shadowColor: COLORS.titleAlt,
-      shadowBlur: 24,
-    })
-
-    // 副标题
-    const subAlpha = easeOutCubic(clamp((this.gameTime - 0.5) / 0.4, 0, 1))
-    const subBlock = this.renderer.getBlock('打碎单词，学习英语', FONTS.subtitle, 26)
-    this.renderer.drawBlock(ctx, subBlock, cx, cy, {
-      color: COLORS.hud,
-      align: 'center',
-      alpha: subAlpha * 0.85,
-    })
-
-    // 球演示弧线 + 拖尾 + 弧顶火花
-    if (this.gameTime > 0.3) {
-      const t = ((this.gameTime - 0.3) * 0.5) % 1
-      const ballX = lerp(cx - 280, cx + 280, t)
-      const ballArc = Math.abs(Math.sin(t * Math.PI * 2.1 + 0.2))
-      const ballY = cy + 60 + (1 - ballArc) * 100
-
-      // 拖尾（6个渐隐残影）
-      for (let i = 5; i >= 0; i--) {
-        const lt = ((this.gameTime - 0.3 - i * 0.04) * 0.5) % 1
-        if (lt < 0) continue
-        const lx = lerp(cx - 280, cx + 280, lt)
-        const la = Math.abs(Math.sin(lt * Math.PI * 2.1 + 0.2))
-        const ly = cy + 60 + (1 - la) * 100
-        const trailAlpha = (1 - i / 6) * 0.2
-        const trailSize = 16 - i * 2
-
-        ctx.save()
-        ctx.globalAlpha = trailAlpha
-        ctx.fillStyle = COLORS.trail
-        ctx.shadowColor = COLORS.trail
-        ctx.shadowBlur = 6
-        ctx.beginPath()
-        ctx.arc(lx, ly, trailSize / 2, 0, Math.PI * 2)
-        ctx.fill()
-        ctx.restore()
-      }
-
-      // 球本体
-      const ballBlock = this.renderer.getBlock('●', FONTS.ball, 22)
-      this.renderer.drawBlock(ctx, ballBlock, ballX, ballY - 10, {
-        color: COLORS.ball,
-        align: 'center',
-        alpha: 0.7,
-        shadow: true,
-        shadowColor: COLORS.ball,
-        shadowBlur: 18,
-      })
-
-      // 弧顶火花 — 球在弧线高点时闪几颗星
-      if (ballArc > 0.85) {
-        const gt = this.gameTime
-        for (let i = 0; i < 3; i++) {
-          const angle = (gt * 8 + i * 2.1) % (Math.PI * 2)
-          const dist = 10 + Math.sin(gt * 10 + i * 3) * 5
-          const sx = ballX + Math.cos(angle) * dist
-          const sy = ballY - 10 + Math.sin(angle) * dist
-          ctx.save()
-          ctx.globalAlpha = 0.4 + Math.sin(gt * 12 + i) * 0.3
-          ctx.fillStyle = COLORS.spark
-          ctx.shadowColor = COLORS.spark
-          ctx.shadowBlur = 8
-          ctx.beginPath()
-          ctx.arc(sx, sy, 2, 0, Math.PI * 2)
-          ctx.fill()
-          ctx.restore()
-        }
-      }
-    }
-
-    // ▶ 开始游戏 主按钮
-    const btnAlpha = easeOutCubic(clamp((this.gameTime - 0.8) / 0.3, 0, 1))
-    if (btnAlpha > 0.01) {
-      const sbW = 260, sbH = 50
-      const sbX = cx - sbW / 2, sbY = cy + 200
-      this.startBtnRect = { x: sbX, y: sbY, w: sbW, h: sbH }
-
-      const pulse = 0.8 + Math.sin(this.gameTime * 3) * 0.2
-
-      ctx.save()
-      ctx.globalAlpha = btnAlpha * 0.2 * pulse
-      ctx.fillStyle = COLORS.title
-      ctx.shadowColor = COLORS.title
-      ctx.shadowBlur = 20
-      ctx.beginPath()
-      ctx.roundRect(sbX, sbY, sbW, sbH, 8)
-      ctx.fill()
-
-      ctx.shadowBlur = 0
-      ctx.globalAlpha = btnAlpha * 0.9
-      ctx.strokeStyle = COLORS.title
-      ctx.lineWidth = 2.5
-      ctx.stroke()
-      ctx.restore()
-
-      const startLabel = this.renderer.getBlock('▶  开始游戏', FONTS.prompt, 26)
-      this.renderer.drawBlock(ctx, startLabel, cx, sbY + 12, {
-        color: COLORS.title,
-        align: 'center',
-        alpha: btnAlpha,
-        shadow: true,
-        shadowColor: COLORS.title,
-        shadowBlur: 14,
-      })
-    }
-
-    // ⚙ 设置 次级按钮
-    const stAlpha = easeOutCubic(clamp((this.gameTime - 1.0) / 0.3, 0, 1))
-    if (stAlpha > 0.01) {
-      const stW = 160, stH = 40
-      const stX = cx - stW / 2, stY = cy + 270
-      this.settingsBtnRect = { x: stX, y: stY, w: stW, h: stH }
-
-      ctx.save()
-      ctx.globalAlpha = stAlpha * 0.1
-      ctx.fillStyle = COLORS.hud
-      ctx.beginPath()
-      ctx.roundRect(stX, stY, stW, stH, 6)
-      ctx.fill()
-
-      ctx.globalAlpha = stAlpha * 0.5
-      ctx.strokeStyle = COLORS.hud
-      ctx.lineWidth = 1.5
-      ctx.stroke()
-      ctx.restore()
-
-      const settingsLabel = this.renderer.getBlock('⚙  设置', FONTS.hint, 20)
-      this.renderer.drawBlock(ctx, settingsLabel, cx, stY + 10, {
-        color: COLORS.hud,
-        align: 'center',
-        alpha: stAlpha * 0.8,
-      })
-    }
-
-    // 设置面板叠加层
-    if (this.settingsOpen) this.drawSettingsPanel()
-  }
-
-  // ── 设置面板 ──────────────────────────────────────
-  private drawPanelBorder(x: number, y: number, w: number, h: number): void {
-    const ctx = this.ctx
-    const color = COLORS.frameBright
-    ctx.save()
-    ctx.globalAlpha = 0.8
-    ctx.font = FONTS.border
-    ctx.fillStyle = color
-    ctx.textBaseline = 'top'
-
-    const charW = 14, charH = 18
-
-    ctx.fillText('╔', x, y)
-    ctx.fillText('╗', x + w - charW, y)
-    ctx.fillText('╚', x, y + h - charH)
-    ctx.fillText('╝', x + w - charW, y + h - charH)
-
-    for (let px = x + charW; px < x + w - charW; px += charW) {
-      ctx.fillText('═', px, y)
-      ctx.fillText('═', px, y + h - charH)
-    }
-    for (let py = y + charH; py < y + h - charH; py += charH) {
-      ctx.fillText('║', x, py)
-      ctx.fillText('║', x + w - charW, py)
-    }
-    ctx.restore()
-  }
-
-  private drawSettingsSection(x: number, y: number, w: number, label: string): void {
-    const ctx = this.ctx
-    const labelBlock = this.renderer.getBlock(label, FONTS.hudSmall, 16)
-    this.renderer.drawBlock(ctx, labelBlock, x + 20, y, { color: COLORS.frameBright, align: 'left', alpha: 0.9 })
-
-    // 用 box-drawing '─' 字符拼分割线，与主边框风格统一
-    ctx.save()
-    ctx.globalAlpha = 0.3
-    ctx.font = FONTS.border
-    ctx.fillStyle = COLORS.frameBright
-    ctx.textBaseline = 'top'
-    const lineStart = x + 20 + labelBlock.width + 12
-    const lineEnd = x + w - 20
-    for (let lx = lineStart; lx < lineEnd; lx += 14) {
-      ctx.fillText('─', lx, y)
-    }
-    ctx.restore()
-  }
-
-  private drawSettingsPanel(): void {
-    const ctx = this.ctx
-    const cx = this.view.width / 2
-    const cy = this.view.height / 2
-    const pw = 720, ph = 480
-    const px = cx - pw / 2, py = cy - ph / 2
-
-    // 暗色遮罩
-    ctx.save()
-    ctx.fillStyle = 'rgba(4, 7, 13, 0.75)'
-    ctx.fillRect(0, 0, this.view.width, this.view.height)
-    ctx.restore()
-
-    // 面板背景
-    ctx.save()
-    ctx.fillStyle = 'rgba(8, 14, 28, 0.95)'
-    ctx.beginPath()
-    ctx.roundRect(px, py, pw, ph, 0)
-    ctx.fill()
-    ctx.restore()
-
-    // box-drawing 边框
-    this.drawPanelBorder(px, py, pw, ph)
-
-    // 标题
-    const titleBlock = this.renderer.getBlock('⚙  游戏设置', FONTS.prompt, 26)
-    this.renderer.drawBlock(ctx, titleBlock, cx, py + 30, {
-      color: COLORS.frameBright,
-      align: 'center',
-      shadow: true,
-      shadowColor: COLORS.frameBright,
-      shadowBlur: 12,
-    })
-
-    const innerX = px + 14
-    const innerW = pw - 28
-    let secY = py + 75
-
-    // ── 难度选择 ──
-    this.drawSettingsSection(innerX, secY, innerW, '难度选择')
-    secY += 30
-    this.difficultyBtnRects = []
-    const diffs: { key: 'easy' | 'normal' | 'hard'; label: string; color: string }[] = [
-      { key: 'easy', label: '简单·5命慢速', color: '#4be8a0' },
-      { key: 'normal', label: '普通·3命标准', color: '#7c9bff' },
-      { key: 'hard', label: '困难·2命快速', color: '#ff5555' },
-    ]
-    const dbW = 160, dbH = 36, dbGap = 20
-    const dbTotalW = diffs.length * dbW + (diffs.length - 1) * dbGap
-    const dbStartX = cx - dbTotalW / 2
-
-    for (let i = 0; i < diffs.length; i++) {
-      const d = diffs[i]!
-      const bx = dbStartX + i * (dbW + dbGap)
-      const selected = this.difficulty === d.key
-      const btnColor = selected ? d.color : COLORS.hud
-
-      ctx.save()
-      if (selected) {
-        ctx.globalAlpha = 0.25
-        ctx.fillStyle = d.color
-        ctx.shadowColor = d.color
-        ctx.shadowBlur = 12
-      } else {
-        ctx.globalAlpha = 0.08
-        ctx.fillStyle = COLORS.hud
-        ctx.shadowBlur = 0
-      }
-      ctx.beginPath()
-      ctx.roundRect(bx, secY, dbW, dbH, 6)
-      ctx.fill()
-
-      ctx.shadowBlur = 0
-      ctx.globalAlpha = selected ? 0.9 : 0.4
-      ctx.strokeStyle = btnColor
-      ctx.lineWidth = selected ? 2.5 : 1
-      ctx.stroke()
-      ctx.restore()
-
-      const lblBlock = this.renderer.getBlock(d.label, FONTS.hudSmall, 16)
-      this.renderer.drawBlock(ctx, lblBlock, bx + dbW / 2, secY + 9, {
-        color: btnColor,
-        align: 'center',
-        alpha: selected ? 1 : 0.6,
-      })
-      this.difficultyBtnRects.push({ x: bx, y: secY, w: dbW, h: dbH, diff: d.key })
-    }
-
-    // ── 关卡选择 ──
-    secY += dbH + 24
-    this.drawSettingsSection(innerX, secY, innerW, '关卡选择')
-    secY += 30
-    this.levelBtnRects = []
-    const lvW = 110, lvH = 36, lvGap = 14
-    const levelLabels = ['基础', '动词', '形容词', '进阶', '高级']
-    const lvTotalW = LEVELS.length * lvW + (LEVELS.length - 1) * lvGap
-    const lvStartX = cx - lvTotalW / 2
-
-    for (let i = 0; i < LEVELS.length; i++) {
-      const bx = lvStartX + i * (lvW + lvGap)
-      const unlocked = i === 0 || this.progress.bestLevel >= i
-      const selected = this.selectedLevel === i
-
-      ctx.save()
-      if (selected && unlocked) {
-        ctx.globalAlpha = 0.25
-        ctx.fillStyle = COLORS.title
-        ctx.shadowColor = COLORS.title
-        ctx.shadowBlur = 10
-      } else {
-        ctx.globalAlpha = unlocked ? 0.1 : 0.04
-        ctx.fillStyle = unlocked ? COLORS.title : COLORS.dim
-        ctx.shadowBlur = 0
-      }
-      ctx.beginPath()
-      ctx.roundRect(bx, secY, lvW, lvH, 6)
-      ctx.fill()
-
-      ctx.shadowBlur = 0
-      ctx.globalAlpha = selected && unlocked ? 0.9 : unlocked ? 0.5 : 0.2
-      ctx.strokeStyle = unlocked ? COLORS.title : COLORS.dim
-      ctx.lineWidth = selected && unlocked ? 2.5 : 1
-      ctx.stroke()
-      ctx.restore()
-
-      const label = `L${i + 1} ${levelLabels[i]}`
-      const btnBlock = this.renderer.getBlock(label, FONTS.hudSmall, 16)
-      this.renderer.drawBlock(ctx, btnBlock, bx + lvW / 2, secY + 9, {
-        color: unlocked ? (selected ? COLORS.title : COLORS.hud) : COLORS.dim,
-        align: 'center',
-        alpha: unlocked ? (selected ? 1 : 0.7) : 0.3,
-      })
-
-      if (unlocked) {
-        this.levelBtnRects.push({ x: bx, y: secY, w: lvW, h: lvH, level: i })
-      }
-    }
-
-    // ── 操作说明 ──
-    secY += lvH + 24
-    this.drawSettingsSection(innerX, secY, innerW, '操作说明')
-    secY += 28
-    const helpStr = '← → / A D  移动挡板 · M 音效 · P 暂停 · F 全屏'
-    const helpBlock = this.renderer.getBlock(helpStr, FONTS.hudSmall, 15)
-    this.renderer.drawBlock(ctx, helpBlock, cx, secY, { color: COLORS.hud, align: 'center', alpha: 0.7 })
-
-    // ── 游戏记录 ──
-    secY += 34
-    this.drawSettingsSection(innerX, secY, innerW, '游戏记录')
-    secY += 28
-    const p = this.progress
-    const statsStr = p.gamesPlayed > 0
-      ? `最高分 ${p.highScore}  ·  已掌握 ${p.wordsLearned.length} 词  ·  最佳连击 ${p.bestCombo}`
-      : '暂无记录'
-    const statsBlock = this.renderer.getBlock(statsStr, FONTS.hudSmall, 15)
-    this.renderer.drawBlock(ctx, statsBlock, cx, secY, { color: COLORS.hudDim, align: 'center', alpha: 0.7 })
-
-    // ── 底部按钮 ──
-    const btnY = py + ph - 62
-
-    // ✕ 关闭
-    const clW = 120, clH = 40
-    const clX = cx - 100 - clW / 2
-    this.closeBtnRect = { x: clX, y: btnY, w: clW, h: clH }
-
-    ctx.save()
-    ctx.globalAlpha = 0.1
-    ctx.fillStyle = COLORS.hud
-    ctx.beginPath()
-    ctx.roundRect(clX, btnY, clW, clH, 6)
-    ctx.fill()
-    ctx.globalAlpha = 0.5
-    ctx.strokeStyle = COLORS.hud
-    ctx.lineWidth = 1.5
-    ctx.stroke()
-    ctx.restore()
-
-    const closeLabel = this.renderer.getBlock('✕  关闭', FONTS.hint, 18)
-    this.renderer.drawBlock(ctx, closeLabel, clX + clW / 2, btnY + 10, {
-      color: COLORS.hud,
-      align: 'center',
-      alpha: 0.8,
-    })
-
-    // ▶ 开始游戏
-    const goW = 180, goH = 40
-    const goX = cx + 100 - goW / 2
-    this.settingsStartBtnRect = { x: goX, y: btnY, w: goW, h: goH }
-
-    const goPulse = 0.8 + Math.sin(this.gameTime * 3) * 0.2
-    ctx.save()
-    ctx.globalAlpha = 0.2 * goPulse
-    ctx.fillStyle = COLORS.title
-    ctx.shadowColor = COLORS.title
-    ctx.shadowBlur = 14
-    ctx.beginPath()
-    ctx.roundRect(goX, btnY, goW, goH, 6)
-    ctx.fill()
-    ctx.shadowBlur = 0
-    ctx.globalAlpha = 0.9
-    ctx.strokeStyle = COLORS.title
-    ctx.lineWidth = 2
-    ctx.stroke()
-    ctx.restore()
-
-    const goLabel = this.renderer.getBlock('▶  开始游戏', FONTS.prompt, 22)
-    this.renderer.drawBlock(ctx, goLabel, goX + goW / 2, btnY + 8, {
-      color: COLORS.title,
-      align: 'center',
-      shadow: true,
-      shadowColor: COLORS.title,
-      shadowBlur: 10,
-    })
-  }
-
   private drawReviewScreen(): void {
     const ctx = this.ctx
     const cx = this.view.width / 2
@@ -2631,7 +2222,7 @@ export class WordBreaker {
     y += 36
 
     const words = this.levelWords
-    const colWidth = 380
+    const colWidth = this.view.width < 900 ? 340 : 380
     const startX = cx - colWidth + 40
     this.reviewWordRects = []
 
@@ -2640,17 +2231,18 @@ export class WordBreaker {
       const col = i < Math.ceil(words.length / 2) ? 0 : 1
       const row = col === 0 ? i : i - Math.ceil(words.length / 2)
       const wx = startX + col * colWidth
-      const wy = y + row * 30
+      const step = this.view.width < 900 ? 64 : 30
+      const wy = y + row * step
       const learned = this.learnedWords.includes(word)
 
       // 记录点击区域
-      this.reviewWordRects.push({ x: wx - 24, y: wy - 6, w: colWidth - 20, h: 28, word })
+      this.reviewWordRects.push({ x: wx - 24, y: wy - 6, w: colWidth - 20, h: step - 2, word })
 
       const enBlock = this.renderer.getBlock(word.en, FONTS.review, 22)
       this.renderer.drawBlock(ctx, enBlock, wx, wy, { color: learned ? COLORS.correct : COLORS.dim })
 
       const zhBlock = this.renderer.getBlock(word.zh, FONTS.reviewZh, 20)
-      this.renderer.drawBlock(ctx, zhBlock, wx + 120, wy, { color: learned ? COLORS.correct : COLORS.dim, alpha: 0.8 })
+      this.renderer.drawBlock(ctx, zhBlock, wx + 161, wy, { color: learned ? COLORS.correct : COLORS.dim, alpha: 0.8 })
 
       // 小喇叭图标
       ctx.save()
@@ -2774,10 +2366,10 @@ export class WordBreaker {
 
     const unique = [...new Map(this.learnedWords.map((w) => [w.en, w])).values()]
     const colWidth = 340
-    const cols = 3
+    const cols = this.view.width < 900 ? 2 : 3
     const startX = cx - ((cols - 1) * colWidth) / 2
 
-    for (let i = 0; i < unique.length; i++) {
+    for (let i = 0; i < unique.length && y + Math.floor(i / cols) * 28 < this.view.height - 100; i++) {
       const word = unique[i]!
       const col = i % cols
       const row = Math.floor(i / cols)
@@ -2788,7 +2380,7 @@ export class WordBreaker {
       this.renderer.drawBlock(ctx, enBlock, wx, wy, { color: COLORS.correct })
 
       const zhBlock = this.renderer.getBlock(word.zh, FONTS.reviewZh, 20)
-      this.renderer.drawBlock(ctx, zhBlock, wx + 100, wy, { color: COLORS.hud, alpha: 0.8 })
+      this.renderer.drawBlock(ctx, zhBlock, wx + 158, wy, { color: COLORS.hud, alpha: 0.8 })
     }
 
     const restartAlpha = 0.3 + Math.sin(this.gameTime * 3) * 0.3

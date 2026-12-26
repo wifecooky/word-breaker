@@ -14,7 +14,7 @@ export default defineConfig({
         theme_color: '#04070d',
         background_color: '#04070d',
         display: 'standalone',
-        orientation: 'landscape',
+        orientation: 'any',
         start_url: '/word-breaker/',
         scope: '/word-breaker/',
         icons: [

@@ -1,49 +1,91 @@
-*,
-*::before,
-*::after {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
+*{box-sizing:border-box;margin:0}
+:root{color-scheme:dark;--lime:#c3f86a;--blue:#4361f4;--line:#394969;--white:#f8fbff}
+[hidden]{display:none!important}
+html,body{height:100%;width:100%;font-family:Inter,ui-rounded,"PingFang SC",system-ui,sans-serif;color:var(--white);background:#080c19}
+button{cursor:pointer;touch-action:manipulation;line-height:1.4;font-family:inherit;font-size:16px;font-weight:680;color:inherit;border:none;background:none}
+button:focus-visible{outline:3px solid #ffae40;outline-offset:4px}
+button:disabled{opacity:.55;cursor:default}
+#app{height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:safe center;overflow:auto;background:#090e20}
+#app[data-mode=title]{background:radial-gradient(ellipse at 79% 43%,#2e3a8f55,transparent 55%),linear-gradient(#7a99f50c 1px,transparent 1px),linear-gradient(90deg,#7a99f50c 1px,transparent 1px),#090e20;background-size:auto,38px 38px,38px 38px,auto}
+#app[data-mode=title] canvas,#app:not([data-mode=title]) #arcade{display:none}
+#arcade{width:min(1100px,89vw);padding:32px 0;display:grid;gap:clamp(32px,7vh,72px)}
+.brand-line,.arcade-sign,.start-row,.console-line,.records,.keys,.menu-head,.choices,.play-bar{display:flex;align-items:center;gap:14px}
+.brand-line,.console-line,.menu-head{justify-content:space-between}
+.arcade-sign{font-weight:800;font-size:20px;letter-spacing:.06em}
+#library,.start-row button,#configuredPlay,.play-bar button,.choices button,#vocabList button{background:#1c2646;border:1px solid #52648d;border-radius:12px;padding:12px 21px}
+#library span{color:var(--lime);margin-right:5px}
+.cabinet{display:grid;grid-template-columns:1fr 1.06fr;align-items:center;gap:6.5%}
+.launch{min-width:0}
+h1{font:1000 clamp(55px,7.05vw,90px)/.94 'Arial Black','Helvetica Neue',system-ui,sans-serif;letter-spacing:-.065em;transform:skewX(-6deg);color:#fff;filter:drop-shadow(0 5px 0 #3953c8);margin-left:5px}
+h1 strong{color:var(--lime);font-weight:inherit}
+.launch p{font-size:clamp(19px,2.25vw,29px);font-weight:700;margin:24px 0;letter-spacing:.09em}
+.records{flex-wrap:wrap;color:#becbe7;font-size:14px;gap:6px 20px}
+.records b{font-size:19px;margin-inline:3px;color:#f5f7ff}
+.start-row{margin:28px 0 14px}
+.start-row button{font-size:18px;min-height:58px;border-radius:13px}
+#play,#configuredPlay,#action{background:var(--lime);border-color:var(--lime);color:#111c2f;box-shadow:0 5px 0 #71994a;flex:1;font-weight:850}
+button:active{transform:translateY(2px)}
+#status{color:#a7b9dd;font-size:14px}
+.console{padding:clamp(17px,2.3vw,30px);background:#131e3b;border:2px solid #536ca8;box-shadow:0 9px 0 #293864,0 20px 55px #0005;border-radius:27px;transform:rotate(2deg);min-width:0}
+.console-line{font-size:14px;color:#c6d3f3;margin-bottom:26px}
+.console-line b{color:#fff;font-size:16px}
+.tiles,#vocabList>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 10px}
+.tiles button{font:800 clamp(15px,1.65vw,21px) ui-monospace,monospace;letter-spacing:-.06em;color:#18203e;background:#81dbff;border-radius:10px;box-shadow:0 5px 0 #3e86bf;padding:14px 0;border:1px solid #ffffff8a;transition:transform .15s}
+.tiles button:nth-child(3n){background:#b5a1ff;box-shadow:0 5px 0 #765bca}
+.tiles button:nth-child(2),.tiles button:nth-child(7){background:#ffd16b;box-shadow:0 5px 0 #d58831}
+.tiles button:nth-child(4),.tiles button:nth-child(8){background:#ff8882;box-shadow:0 5px 0 #cc5254}
+.tiles button:nth-child(5){background:var(--lime);box-shadow:0 5px 0 #689852}
+@media(hover:hover){button:hover{filter:brightness(1.14)}.tiles button:hover{transform:translateY(-4px)}}
+.bounce{position:relative;margin-top:14px}
+#definition{position:absolute;right:0;bottom:14%;text-align:right;width:44%;color:var(--lime);font:600 clamp(14px,1.54vw,19px)/1.5 system-ui;overflow-wrap:anywhere}
+.keys,.touch-help{color:#adbedf;justify-content:center;gap:clamp(12px,3.4vw,42px);font-size:14px}
+.keys{border-top:1px solid var(--line);padding-top:26px;flex-wrap:wrap}
+kbd{display:inline-block;border:1px solid var(--line);border-radius:5px;background:#182345;padding:3px 8px;color:white}
+.touch-help{display:none}
+#menu{background:#111b33;color:var(--white);border:1px solid #4b628c;padding:24px;margin:auto;max-width:min(94vw,610px);width:100%;max-height:90dvh;border-radius:19px;overscroll-behavior:contain}
+#menu::backdrop{background:#03050edb}
+.menu-head{border-bottom:1px solid var(--line);padding-bottom:14px}
+#close{font-size:28px;width:42px;height:42px}
+#menu h3{font-size:17px;margin:20px 0 12px}
+#menu p{font-size:15px;line-height:1.7;color:#b5c6e9;margin:16px 0}
+.choices{gap:7px;flex-wrap:wrap}
+.choices button{padding:12px 6px;flex:1;min-width:78px}
+.choices button[aria-pressed=true]{background:#c3f86a18;color:var(--lime);border-color:var(--lime)}
+.choices small,#vocabList small{display:block;margin-top:6px;font-weight:450}
+#configuredPlay{width:100%;font-size:18px}
+#vocabList>div{gap:8px}
+#vocabList button{padding:9px 3px;color:#ddfabb;overflow-wrap:anywhere}
+#vocabList small{color:#fff}
+canvas{display:block;order:1;flex:none;width:min(1200px,100vw,calc((100dvh - 78px) * 1.5));aspect-ratio:3/2;touch-action:none;border-radius:8px;outline:none}
+#app:fullscreen canvas{width:min(100vw,calc((100dvh - 78px) * 1.5))}
+#app[data-tall=true] canvas{width:min(100vw,calc((100dvh - 150px) * .73469));aspect-ratio:720/980}
+.play-bar{order:3;gap:12px;padding:12px 0 max(15px,env(safe-area-inset-bottom))}
+.play-bar button{min-height:44px;font-size:15px}
+.touch-pad{display:none;order:2;width:min(94vw,540px);touch-action:none;user-select:none;-webkit-user-select:none;text-align:center;background:#1c2747;color:#c4d4f3;border-radius:16px;font-size:15px;font-weight:600;padding-block:19px}
+.touch-pad:active{background:#263a6b}
+@media(orientation:portrait){.touch-pad{display:block}}
+@media(hover:none),(max-width:780px){.keys{display:none}.touch-help{display:block;text-align:center;line-height:1.7}}
+@media(max-width:780px){
+ #arcade{width:min(91vw,530px);padding:17px 0 24px;gap:18px}
+ .brand-line{margin-bottom:5px}
+ .arcade-sign{font-size:16px;gap:8px}
+ .arcade-sign svg{width:32px}#library{font-size:14px;padding:9px 13px}
+ .cabinet{grid-template-columns:minmax(0,1fr);gap:19px}
+ h1{font-size:min(14vw,70px);line-height:.97;text-align:center;margin:0}
+ .launch p{font-size:18px;margin:15px 0;text-align:center}
+ .records{justify-content:center;font-size:13px;gap:7px 13px}.records b{font-size:16px;margin:0}
+ .start-row{margin:15px 0 11px}.start-row button{min-height:47px;font-size:16px}
+ #status{display:block;text-align:center;font-size:13px}
+ .console{transform:none;border-radius:18px;padding:16px;box-shadow:0 5px 0 #293864}
+ .tiles{gap:12px 7px}
+ .tiles button{font-size:clamp(12px,3.75vw,18px);padding:10px 0;overflow-wrap:anywhere}
+ .console-line{margin-bottom:15px;font-size:12px}.console-line b{font-size:14px}
+ .bounce{margin-top:10px}.bounce svg{max-height:78px}
+ .touch-help{font-size:13px}
+ .play-bar{gap:7px}.play-bar button{padding:9px 14px;font-size:14px}
+ #menu{padding:16px}.choices button{font-size:14px;padding:10px 2px}
+ #vocabList>div{grid-template-columns:1fr 1fr}
 }
-
-html,
-body {
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  background: #04070d;
-  font-family: 'Inter', 'Noto Sans SC', sans-serif;
-}
-
-#app {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100vw;
-  height: 100vh;
-}
-
-canvas {
-  display: block;
-  aspect-ratio: 3 / 2;
-  width: min(1200px, 100vw, calc(100vh * 3 / 2));
-  touch-action: none;
-  border-radius: 4px;
-}
-
-/* 全屏模式：去掉 1200px 上限，铺满屏幕 */
-#app:fullscreen {
-  background: #04070d;
-}
-
-#app:fullscreen canvas {
-  width: min(100vw, calc(100vh * 3 / 2));
-  border-radius: 0;
-}
-
-/* 触屏设备显示默认光标 */
-@media (hover: none) {
-  canvas {
-    cursor: default;
-  }
-}
+@media(max-width:365px){.play-bar button{padding:8px}.tiles button{font-size:11px}.records{gap:7px}}
+@media(max-height:540px) and (orientation:landscape){.play-bar{padding:4px}.play-bar button{min-height:36px;padding:6px 20px}#app[data-tall=false] canvas{width:min(100vw,calc((100dvh - 50px)*1.5))}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}

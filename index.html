@@ -2,18 +2,57 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Word Breaker — 打碎单词学英语</title>
     <meta name="description" content="用打砖块的方式学英语单词" />
     <meta name="theme-color" content="#04070d" />
     <link rel="icon" href="/word-breaker/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/word-breaker/icon-192.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@400;700&family=Noto+Sans+SC:wght@400;700&display=swap" rel="stylesheet" />
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app" data-mode="title">
+      <main id="arcade">
+        <div class="brand-line">
+          <div class="arcade-sign"><svg viewBox="0 0 44 34" width="42" height="34" aria-hidden="true"><g fill="#bbf862"><rect x="0" y="1" width="19" height="8" rx="2"/><rect x="23" y="1" width="19" height="8" rx="2"/><rect x="0" y="13" width="19" height="8" rx="2"/><rect x="8" y="27" width="29" height="6" rx="3"/></g><circle cx="31" cy="17" r="5" fill="#ffc451"/></svg>单词街机</div>
+          <button id="library">词库 <span>75</span> ↗</button>
+        </div>
+        <div class="cabinet">
+          <div class="launch">
+            <h1>WORD<br><strong>BREAKER</strong></h1>
+            <p>打碎单词，学习英语</p>
+            <div class="records"><span>最高分 <b id="best">0</b></span><span>已掌握 <b id="known">0</b> 词</span><span>最佳连击 <b id="streak">0</b></span></div>
+            <div class="start-row"><button id="play" disabled>▶　开始游戏</button><button id="settings">设置</button></div>
+            <span id="status"></span>
+          </div>
+          <div class="console">
+            <div class="console-line"><b id="previewTitle">01 / 基础名词</b><span>点单词听发音</span></div>
+            <div class="tiles" id="demoWords"></div>
+            <div class="bounce">
+              <svg viewBox="0 0 460 132" width="100%" aria-hidden="true"><path d="M68 3 176 111 283 12" stroke="#a8c1fc" stroke-dasharray="5 7" stroke-width="2.4" fill="none"/><g fill="#d8fb94"><circle opacity=".2" cx="236" cy="56" r="5"/><circle opacity=".45" cx="250" cy="43" r="7"/><circle opacity=".7" cx="265" cy="29" r="9"/></g><circle cx="283" cy="12" r="12" fill="#fffaed"/><rect x="111" y="113" width="130" height="13" rx="7" fill="#bbf862"/></svg>
+              <output id="definition" aria-live="polite"></output>
+            </div>
+          </div>
+        </div>
+        <p class="keys"><span>移动挡板 <kbd>←</kbd> <kbd>→</kbd> 或 A / D</span><span>发射 <kbd>Space</kbd></span><span>暂停 <kbd>P</kbd></span><span>声音 <kbd>M</kbd></span><span>全屏 <kbd>F</kbd></span></p>
+        <p class="touch-help">左右滑动挡板，轻点发球。击中红色目标词获得加分。</p>
+      </main>
+      <dialog id="menu">
+        <div class="menu-head"><h2 id="menuTitle">游戏设置</h2><button id="close" aria-label="关闭">×</button></div>
+        <section id="configuration">
+          <h3>难度选择</h3>
+          <div class="choices" id="diff"><button data-diff="easy">简单<small>5 命 · 慢速</small></button><button data-diff="normal">普通<small>3 命 · 标准</small></button><button data-diff="hard">困难<small>2 命 · 快速</small></button></div>
+          <h3>起始关卡</h3>
+          <div class="choices" id="level"></div>
+          <p>移动挡板接住球，打掉全部单词即可过关。遇到红色目标词，按中文提示击中它来赚取连击奖励。</p>
+          <p>键盘用方向键或 A / D 移动，空格发球。P 暂停，M 切换声音，F 全屏。</p>
+          <button id="configuredPlay">▶　开始游戏</button>
+        </section>
+        <section id="vocab" hidden><p>点单词听发音，✓ 表示已掌握。</p><div id="vocabList"></div></section>
+      </dialog>
+      <div class="play-bar" hidden><button id="mute">声音开</button><button id="action">发球</button><button id="pause">暂停</button><button id="roundWords" hidden>本局单词</button><button id="full">全屏</button></div>
+      <div class="touch-pad" hidden>在这里左右滑动</div>
+    </div>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
